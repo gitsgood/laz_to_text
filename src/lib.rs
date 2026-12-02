@@ -567,3 +567,60 @@ pub fn user_interface() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
+
+// CLI setup
+
+use clap::{Parser, ValueEnum};
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Format { Json, Binary, Txt }
+
+#[derive(Parser)]
+#[command(version, about = "Convert LAZ point clouds to json / binary / txt")]
+pub struct Cli {
+    /// LAZ files and/or folders (folders are searched recursively)
+    pub inputs: Vec<PathBuf>,
+
+    /// Output format, can be repeated: -f json -f binary
+    #[arg(short, long, value_enum)]
+    pub format: Vec<Format>,
+
+    /// Folder to write the output files into
+    #[arg(short, long, default_value = ".")]
+    pub output: PathBuf,
+
+    /// Scale and translate the points so they start at x = 0, z = 0
+    #[arg(short, long)]
+    pub scale: bool,
+}
+
+pub fn command_line_interface(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    let mut files = Vec::new();
+    for input in &cli.inputs {
+        if input.is_dir() { files.append(&mut get_file_list(input)?); }
+        else { files.push(input.clone()); }
+    }
+    let files = get_unique_file_list(files)?;
+
+    let lazes: Vec<LazInfo> = files.par_iter()
+        .map(|p| LazInfo::new_with_path(p).expect("Couldn't read the laz"))
+        .collect();
+    let mut laz_info = process_laz_list(lazes)?;
+
+    laz_info.generate_stat_points()?;
+    if cli.scale { laz_info.generate_scaled_points()?; }
+    laz_info.points.cast_self()?;
+    laz_info.points.get_casted_mut()?.iter_mut()
+        .for_each(|p| p.vulkan_axis_swap().unwrap());
+
+    let formats = if cli.format.is_empty() { vec![Format::Txt] } else { cli.format };
+    for format in formats {
+        match format {
+            Format::Json   => laz_info.print_as_json(cli.output.join(JSON_NAME.trim_start_matches('/')))?,
+            Format::Binary => laz_info.print_as_binary(cli.output.join(BINARY_NAME.trim_start_matches('/')))?,
+            Format::Txt    => laz_info.print_as_text(cli.output.join(TXT_NAME.trim_start_matches('/')))?,
+        }
+    }
+
+    Ok(())
+}
