@@ -74,6 +74,15 @@ impl LazPoint {
         let number_throuple = LazPoint32{x: self.x as f32, y: self.y as f32, z: self.z as f32, i: self.intensity as f32 / u16::MAX as f32};
         number_throuple
     }
+
+    pub fn vulkan_axis_swap(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let corrected_y = self.z;
+        let corrected_z = -self.y;
+
+        self.y = corrected_y;
+        self.z = corrected_z;
+        Ok(())
+    }
 }
 
 #[repr(C)] // Ensures C-compatible memory layout
@@ -170,15 +179,16 @@ impl LazInfo {
         let mut reader = Reader::from_path(path)?;
         let pd = reader.read_all()?;
         
-        let count = pd.len();
-        
-        let mut point_vec:Vec<LazPoint> = Vec::with_capacity(count);
+        let mut point_vec:Vec<LazPoint> = Vec::with_capacity(pd.len());
 
         for point in pd.points() {
             let p = point?;
-
-            point_vec.push(LazPoint::from(&p)?);
+            if p.classification == las::point::Classification::Ground {
+                point_vec.push(LazPoint::from(&p)?);
+            }
         }
+
+        let count = point_vec.len();
 
         let highest_point = LazPoint::new(f64::MIN, f64::MIN, f64::MIN);
         let lowest_point = LazPoint::new(f64::MAX, f64::MAX, f64::MAX);
@@ -312,8 +322,8 @@ impl LazInfo {
         Ok(())
     }
 
-    pub fn print_as_json<P: AsRef<Path>>(&mut self, path: P) -> Result<(), Box<dyn std::error::Error>> {
-        self.points.cast_self()?;
+    pub fn print_as_json<P: AsRef<Path>>(&self, path: P) -> Result<(), Box<dyn std::error::Error>> {
+        //self.points.cast_self()?;
         write_json(&self, path)?;
 
         Ok(())
@@ -529,9 +539,9 @@ pub fn user_interface() -> Result<(), Box<dyn std::error::Error>> {
         _ => {println!("Keeping the points as is.\nIf you print the data as json, it will include the fields:\n-'maximum_dimensions_point'\n-'minimum_dimensions_point'\n-'mean_dimensions_point'\nThey ought to help with your calculations ;)\nProceeding...")}
     }
 
-    time_it("Casting to f32 for glm::vec3 compat", || {laz_info.points.cast_self()})?;
+    //time_it("Casting to f32 for glm::vec3 compat", || {laz_info.points.cast_self()})?;
 
-    time_it("Performing axis swap for correct vulkan rendering...", || {laz_info.points.get_casted_mut().unwrap().iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap())});
+    //time_it("Performing axis swap for correct vulkan rendering...", || {laz_info.points.get_casted_mut().unwrap().iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap())});
 
     loop 
     {
@@ -613,8 +623,8 @@ pub fn command_line_interface(cli: Cli) -> Result<(), Box<dyn std::error::Error>
 
     laz_info.generate_stat_points()?;
     if cli.scale { laz_info.generate_scaled_points()?; }
-    laz_info.points.cast_self()?;
-    if cli.axis_swap { laz_info.points.get_casted_mut()?.iter_mut().for_each(|p| p.vulkan_axis_swap().unwrap()) };
+    //laz_info.points.cast_self()?;
+    if cli.axis_swap { laz_info.points.get_mut()?.iter_mut().for_each(|p| p.vulkan_axis_swap().unwrap()) };
 
     let formats = if cli.format.is_empty() { vec![Format::Txt] } else { cli.format };
     for format in formats {
