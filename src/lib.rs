@@ -10,23 +10,23 @@ pub use constants::*;
 
 use crate::PointVector::{Casted, Uncasted};
 
-
-#[derive(Serialize, Clone, Copy)]
+#[repr(C)] // Ensures C-compatible memory layout
+#[derive(Serialize, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LazPoint {
     pub x: f64,
     pub y: f64,
     pub z: f64,
-    pub intensity: u16
+    pub intensity: f64
 }
 
 impl LazPoint {
     pub fn from(input: &Point) -> Result<LazPoint, Box<dyn std::error::Error>> {
-        let parsed_point = LazPoint { x: (input.x as f64), y: (input.y as f64), z: (input.z as f64), intensity: (input.intensity) };
+        let parsed_point = LazPoint { x: (input.x as f64), y: (input.y as f64), z: (input.z as f64), intensity: (input.intensity as f64 / u16::MAX as f64) };
         Ok(parsed_point)
     }
 
     pub fn new(in_x: f64, in_y: f64, in_z: f64) -> LazPoint {
-        let new_point: LazPoint = LazPoint { x: (in_x), y: (in_y), z: (in_z), intensity: 0 as u16 };
+        let new_point: LazPoint = LazPoint { x: (in_x), y: (in_y), z: (in_z), intensity: 0 as f64 };
         new_point
     }
 
@@ -297,9 +297,9 @@ impl LazInfo {
     pub fn default() -> LazInfo {
         let default = LazInfo{
             point_count: 0,
-            maximum_dimensions_point: Some(LazPoint { x: f64::MIN, y: f64::MIN, z: f64::MIN, intensity: 0 }),
-            minimum_dimensions_point: Some(LazPoint { x: f64::MAX, y: f64::MAX, z: f64::MAX, intensity: 0 }),
-            mean_dimensions_point: Some(LazPoint { x: 0.0, y: 0.0, z: 0.0, intensity: 0 }),
+            maximum_dimensions_point: Some(LazPoint { x: f64::MIN, y: f64::MIN, z: f64::MIN, intensity: 0.0 }),
+            minimum_dimensions_point: Some(LazPoint { x: f64::MAX, y: f64::MAX, z: f64::MAX, intensity: 0.0 }),
+            mean_dimensions_point: Some(LazPoint { x: 0.0, y: 0.0, z: 0.0, intensity: 0.0 }),
             points: Uncasted(vec![])
         };
         default
@@ -314,14 +314,14 @@ impl LazInfo {
         //let points_to_write = self.points.cast()?;
 
         match self.points {
-            Casted(points_to_write) => {
+            Casted(ref points_to_write) => {
                 for point in points_to_write {
                     writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.i)?;
                 }
             }
-            Uncasted(points_to_write) => {
+            Uncasted(ref points_to_write) => {
                 for point in points_to_write {
-                    writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.i)?;
+                    writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.intensity)?;
                 }
             }
         }
@@ -345,7 +345,7 @@ impl LazInfo {
         let mut writer = BufWriter::new(file);
 
         match self.points {
-            Casted(p) => {
+            Casted(ref p) => {
                 for f32_chunk in p.chunks(10000) {
                 //let mut f32_chunk: Vec<LazPoint32> = chunk.iter().map(|point|point.get_as_f32()).collect();
                 //f32_chunk.iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap());
@@ -354,7 +354,7 @@ impl LazInfo {
                 writer.write_all(bytes)?;
                 }
             }
-            Uncasted(p) => {
+            Uncasted(ref p) => {
                 for f64_chunk in p.chunks(10000) {
                 //let mut f32_chunk: Vec<LazPoint32> = chunk.iter().map(|point|point.get_as_f32()).collect();
                 //f32_chunk.iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap());
