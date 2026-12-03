@@ -592,6 +592,10 @@ pub struct Cli {
     /// Scale and translate the points so they start at x = 0, z = 0
     #[arg(short, long)]
     pub scale: bool,
+
+    /// Swaps Y axis with Z, and Z with -Y. Makes it vulkan compatible
+    #[arg(short, long)]
+    pub axis_swap: bool,
 }
 
 pub fn command_line_interface(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
@@ -610,8 +614,7 @@ pub fn command_line_interface(cli: Cli) -> Result<(), Box<dyn std::error::Error>
     laz_info.generate_stat_points()?;
     if cli.scale { laz_info.generate_scaled_points()?; }
     laz_info.points.cast_self()?;
-    laz_info.points.get_casted_mut()?.iter_mut()
-        .for_each(|p| p.vulkan_axis_swap().unwrap());
+    if cli.axis_swap { laz_info.points.get_casted_mut()?.iter_mut().for_each(|p| p.vulkan_axis_swap().unwrap()) };
 
     let formats = if cli.format.is_empty() { vec![Format::Txt] } else { cli.format };
     for format in formats {
