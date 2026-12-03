@@ -311,10 +311,19 @@ impl LazInfo {
 
         writeln!(writer, "{}" ,&self.point_count)?;
 
-        let points_to_write = self.points.cast()?;
+        //let points_to_write = self.points.cast()?;
 
-        for point in points_to_write {
-            writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.i)?;
+        match self.points {
+            Casted(points_to_write) => {
+                for point in points_to_write {
+                    writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.i)?;
+                }
+            }
+            Uncasted(points_to_write) => {
+                for point in points_to_write {
+                    writeln!(writer, "{:.2}\t{:.2}\t{:.2}\t{:.2}", point.x, point.y, point.z, point.i)?;
+                }
+            }
         }
 
         writer.flush()?;
@@ -330,17 +339,30 @@ impl LazInfo {
     }
 
     pub fn print_as_binary<P :AsRef<Path>>(&self, path: P) -> Result<(), Box<dyn std::error::Error>> {
-        let point_vec = self.points.cast()?;
+        //let point_vec = self.points.cast()?;
 
         let file = File::create(path)?;
         let mut writer = BufWriter::new(file);
 
-        for f32_chunk in point_vec.chunks(10000) {
-            //let mut f32_chunk: Vec<LazPoint32> = chunk.iter().map(|point|point.get_as_f32()).collect();
-            //f32_chunk.iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap());
+        match self.points {
+            Casted(p) => {
+                for f32_chunk in p.chunks(10000) {
+                //let mut f32_chunk: Vec<LazPoint32> = chunk.iter().map(|point|point.get_as_f32()).collect();
+                //f32_chunk.iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap());
 
-            let bytes: &[u8] = bytemuck::cast_slice(&f32_chunk);
-            writer.write_all(bytes)?;
+                let bytes: &[u8] = bytemuck::cast_slice(&f32_chunk);
+                writer.write_all(bytes)?;
+                }
+            }
+            Uncasted(p) => {
+                for f64_chunk in p.chunks(10000) {
+                //let mut f32_chunk: Vec<LazPoint32> = chunk.iter().map(|point|point.get_as_f32()).collect();
+                //f32_chunk.iter_mut().for_each(|point|point.vulkan_axis_swap().unwrap());
+
+                let bytes: &[u8] = bytemuck::cast_slice(&f64_chunk);
+                writer.write_all(bytes)?;
+                }
+            }
         }
 
         writer.flush()?;
